@@ -3513,7 +3513,6 @@ function renderEvaluaciones(){
                   <div class="dgh-meta">${s.empresa||'Sin empresa asignada'} · Maestro guía ${empVal} · Informe ${infVal}</div>
                 </div>
                 <div class="doc-group-progress">
-                  <span class="bar-label" style="color:${c.estado==='pendiente'?'var(--slate)':resultadoColor};font-weight:700;font-family:'Fraunces',serif;font-size:15px" title="${c.estado==='pendiente'?'La nota final se muestra al finalizar la práctica':''}">${notaTxt}</span>
                   <span class="pill" style="background:${resultadoColor}18;color:${resultadoColor}">${resultadoLabel}</span>
                 </div>
                 <button class="btn-secondary" data-action="open-student-tab" data-id="${s.id}" data-tab="plan">${c.nota!==null ? `${icon('check',13)} Ver plan evaluado` : `Evaluar plan ${icon('arrow',13)}`}</button>
@@ -5398,7 +5397,6 @@ function renderAltPlan(){
                 <div class="dgh-meta">${A.empresa} · ${u} · Maestro guía ${s.supervisor||'—'}</div>
               </div>
               <div class="doc-group-progress">
-                <span class="bar-label" style="color:${col};font-weight:700;font-family:'Fraunces',serif;font-size:15px">${fmtNota(n)}</span>
                 <span class="pill" style="background:${col}18;color:${col}">${lbl}</span>
               </div>
               <button class="btn-secondary" data-action="alt-evaluar" data-id="${s.id}">${n!=null ? `${icon('check',13)} Ver plan evaluado` : `Evaluar plan ${icon('arrow',13)}`}</button>
