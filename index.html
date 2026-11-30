@@ -1858,19 +1858,19 @@ function prePracticaDe(s){
   if(!s || !esProf(s)) return null;
   const all = (state.data && state.data.students) || [];
   const rk = rutKey(s.rut), nk = normalizeTxt(s.nombre);
-  return all.find(x=> esPre(x) && ((rk && rutKey(x.rut)===rk) || (!rk && nk && normalizeTxt(x.nombre)===nk))) || null;
+  return all.find(x=> esPre(x) && rk && rutKey(x.rut)===rk) || all.find(x=> esPre(x) && nk && normalizeTxt(x.nombre)===nk) || null;
 }
 function practicaProfesionalDe(p){
   const all = (state.data && state.data.students) || [];
   const rk = rutKey(p.rut), nk = normalizeTxt(p.nombre);
-  return all.find(x=> esProf(x) && ((rk && rutKey(x.rut)===rk) || (!rk && nk && normalizeTxt(x.nombre)===nk))) || null;
+  return all.find(x=> esProf(x) && rk && rutKey(x.rut)===rk) || all.find(x=> esProf(x) && nk && normalizeTxt(x.nombre)===nk) || null;
 }
 /* Registro del Plan de Alternancia del mismo estudiante (por RUT; si no hay RUT, por nombre) */
 function alternanciaDe(s){
   if(!s || esAltReg(s)) return null;
   const all = (state.data && state.data.students) || [];
   const rk = rutKey(s.rut), nk = normalizeTxt(s.nombre);
-  return all.find(x=> esAltReg(x) && ((rk && rutKey(x.rut)===rk) || (!rk && nk && normalizeTxt(x.nombre)===nk))) || null;
+  return all.find(x=> esAltReg(x) && rk && rutKey(x.rut)===rk) || all.find(x=> esAltReg(x) && nk && normalizeTxt(x.nombre)===nk) || null;
 }
 function horasPreDe(p){ return Math.min(MAX_HORAS_PRE, Math.max(0, Number(p && p.horasRealizadas)||0)); }
 /* Límite de 180 h en pre-práctica y descuento automático en la práctica profesional 2026 */
@@ -2552,9 +2552,10 @@ let newStudentFotoBase64 = '';
 function avatarHtml(s){ return s.fotoBase64 ? `<span class="avatar-mini"><img src="${s.fotoBase64}" alt=""></span>` : `<span class="avatar-mini">${initials(s.nombre)}</span>`; }
 function pill(estado){ const c=ESTADO_COLOR[estado]||{bg:'#eee',fg:'#333'}; return `<span class="pill" style="background:${c.bg};color:${c.fg}"><span class="dot" style="background:${c.fg}"></span>${estado}</span>`; }
 function pillResultado(s){
-  if(s.resultadoPractica==='aprobada') return `<span class="pill" style="background:var(--green-soft);color:var(--green)">${icon('check',12)}Aprobada</span>`;
-  if(s.resultadoPractica==='eximida') return `<span class="pill" style="background:var(--blue-soft);color:var(--blue)">${icon('alertTriangle',12)}Eximida de la práctica</span>`;
-  if(s.resultadoPractica==='rechazada') return `<span class="pill" style="background:var(--wine-soft);color:var(--wine)">${icon('alertTriangle',12)}Rechazada · incumplimiento</span>`;
+  const rp = resultadoEfectivo(s);
+  if(rp==='aprobada') return `<span class="pill" style="background:var(--green-soft);color:var(--green)">${icon('check',12)}Aprobada</span>`;
+  if(rp==='eximida') return `<span class="pill" style="background:var(--blue-soft);color:var(--blue)">${icon('alertTriangle',12)}Eximida de la práctica</span>`;
+  if(rp==='rechazada') return `<span class="pill" style="background:var(--wine-soft);color:var(--wine)">${icon('alertTriangle',12)}Rechazada · incumplimiento</span>`;
   return pill(s.estado);
 }
 function docStatusPill(status){ const m=DOC_STATUS_META[status]||DOC_STATUS_META.pendiente; return `<span class="pill" style="background:${m.bg};color:${m.color}">${icon(m.icon,12)}${m.label}</span>`; }
@@ -2583,8 +2584,26 @@ function weightedNota(s){
 /* Resultado OFICIAL de la práctica: solo se define al cerrarla
    («Finalizar — Aprobada», «Rechazar» o «Eximir»). Antes de eso, siempre «Pendiente»,
    aunque ya exista una nota parcial. */
-function resultadoOficial(s){
+/* Nota de respaldo de un registro (propia; en la práctica profesional, si no tiene, la de su pre-práctica o alternancia) */
+function notaRespaldo(s){
+  if(!s) return null;
+  let n = insNotaRegistro(s); if(n!=null && !isNaN(n)) return n;
+  if(esProf(s)){
+    n = insNotaRegistro(prePracticaDe(s)); if(n!=null && !isNaN(n)) return n;
+    const a = alternanciaDe(s); if(a && a.planAlternancia && a.planAlternancia.nota!=null && !isNaN(a.planAlternancia.nota)) return Number(a.planAlternancia.nota);
+  }
+  return null;
+}
+/* Un registro cerrado como «Eximida» que tiene nota se muestra como Aprobado/Reprobado según esa nota */
+function resultadoEfectivo(s){
   const r = s && s.resultadoPractica;
+  if(r!=='eximida') return r;
+  const n = notaRespaldo(s);
+  if(n==null) return r;
+  return n >= ((config().escalaAprobacion)||4) ? 'aprobada' : 'rechazada';
+}
+function resultadoOficial(s){
+  const r = resultadoEfectivo(s);
   if(r==='aprobada')  return {k:'aprobado',  label:'Aprobado',  LABEL:'APROBADO'};
   if(r==='rechazada') return {k:'reprobado', label:'Reprobado', LABEL:'REPROBADO'};
   if(r==='eximida')   return {k:'eximida',   label:'Eximida',   LABEL:'EXIMIDA'};
@@ -3629,7 +3648,7 @@ function resultadoBanner(s){
     eximida:   {bg:'var(--blue-soft)',  fg:'var(--blue)',  icon:'alertTriangle',label:'Eximida de la práctica'},
     rechazada: {bg:'var(--wine-soft)',  fg:'var(--wine)',  icon:'alertTriangle',label:'Rechazada · incumplimiento'},
   };
-  const m = map[s.resultadoPractica];
+  const m = map[resultadoEfectivo(s)];
   if(!m) return {borderColor:'transparent', chip:pill(s.estado)};
   const chip = `<span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;font-size:12.5px;font-weight:700;background:${m.bg};color:${m.fg}">${icon(m.icon,14)}${m.label}</span>`;
   return {borderColor:m.fg, chip};
@@ -4180,7 +4199,7 @@ function tplCierre(s){
 
   return `
   ${closed? `
-    <div class="banner-complete" style="${s.resultadoPractica!=='aprobada'?'background:var(--wine-soft);color:var(--wine)':''}">${icon(s.resultadoPractica==='aprobada'?'check':'alertTriangle',18)} <span>Práctica cerrada el ${fmtDate(s.fechaCierre)} — ${s.resultadoPractica==='aprobada'?'Aprobada (cumplió horas y plan de práctica)':s.resultadoPractica==='eximida'?'Eximida de la práctica':'Rechazada por incumplimiento del plan de práctica'}${s.motivoCierre? ' · Motivo: '+s.motivoCierre : ''}.</span></div>
+    <div class="banner-complete" style="${resultadoEfectivo(s)!=='aprobada'?'background:var(--wine-soft);color:var(--wine)':''}">${icon(resultadoEfectivo(s)==='aprobada'?'check':'alertTriangle',18)} <span>Práctica cerrada el ${fmtDate(s.fechaCierre)} — ${resultadoEfectivo(s)==='aprobada'?'Aprobada (cumplió horas y plan de práctica)':resultadoEfectivo(s)==='eximida'?'Eximida de la práctica':'Rechazada por incumplimiento del plan de práctica'}${s.motivoCierre? ' · Motivo: '+s.motivoCierre : ''}.</span></div>
     <button class="btn-secondary" data-action="download-expediente" data-id="${s.id}">${icon('download',14)} Descargar expediente final</button>
   `:`
     ${!allOk? `<div class="hint" style="margin-bottom:10px">Aún hay requisitos pendientes. Igualmente puedes cerrar la práctica como "Eximida" o "Rechazada" indicando el resultado — por ejemplo si el estudiante no cumplió las horas/criterios del plan de práctica o incumplió el reglamento de práctica.</div>`:''}
@@ -4551,7 +4570,7 @@ async function handleSaveFichaSeccion(id, sec){
 function cierreResumen(s){
   const docs = docsDeFases([FASE_CIERRE]);
   const ok = docs.filter(d=>s.documentos[d.key].status==='completo').length;
-  const res = s.resultadoPractica;
+  const res = resultadoEfectivo(s);
   const etiqueta = res==='aprobada' ? ['Aprobada','var(--green)','var(--green-soft)'] : res==='rechazada' ? ['Rechazada','var(--wine)','var(--wine-soft)'] : res==='eximida' ? ['Eximida','var(--slate)','var(--paper)'] : ['Sin cerrar','var(--amber)','var(--amber-soft)'];
   return {docs:docs.length, ok, etiqueta};
 }
