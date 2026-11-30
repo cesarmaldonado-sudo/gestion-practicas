@@ -8364,11 +8364,17 @@ function insercionDe(s){
   let base = s.horasRequeridasBase!=null ? Number(s.horasRequeridasBase) : (Number(s.horasRequeridas)||0) + (Number(s.horasPrePractica)||0);
   if(!(base>0)) base = HORAS_PRACTICA_ADM;
   const praHoras = s.insercion ? Math.max(0, base - altHoras - preCuenta) : Math.max(0, Number(s.horasRequeridas)||0);
-  const praNota = insNotaRegistro(s);
+  const praNotaAuto = insNotaRegistro(s);
+  /* Nota digitada a mano en el Panel General (reemplaza a la automática mientras esté escrita) */
+  const man = k=>{ const v = ins[k+'NotaManual']; return (v==null || v==='' || isNaN(Number(v))) ? null : Number(v); };
+  const altMan = man('alt'), preMan = man('pre'), praMan = man('pra');
+  const altNotaF = altAplica ? (altMan!=null ? altMan : altNota) : null;
+  const preNotaF = preEstado==='no' ? null : (preMan!=null ? preMan : preNota);
+  const praNota = praMan!=null ? praMan : praNotaAuto;
   const etapas = [
-    {k:'alt', nombre:'Plan de alternancia', corto:'Alt.', aplica:altAplica, horas:altHoras, nota:altNota, lugar: altAplica ? (alt && alt.empresa) || ALTERNANCIA_MUNI.empresa : ''},
-    {k:'pre', nombre:'Pre-práctica', corto:'Pre', aplica:preEstado==='aplica', estado:preEstado, horas:preCuenta, horasReal:preHoras, nota:preNota, lugar: (pre && pre.empresa) || ''},
-    {k:'pra', nombre:'Práctica profesional', corto:'Prác.', aplica:true, horas:praHoras, horasReal:Number(s.horasRealizadas)||0, nota:praNota, lugar:s.empresa||''},
+    {k:'alt', nombre:'Plan de alternancia', corto:'Alt.', aplica:altAplica, horas:altHoras, nota:altNotaF, manual:altMan!=null, lugar: altAplica ? (alt && alt.empresa) || ALTERNANCIA_MUNI.empresa : ''},
+    {k:'pre', nombre:'Pre-práctica', corto:'Pre', aplica:preEstado==='aplica', estado:preEstado, horas:preCuenta, horasReal:preHoras, nota:preNotaF, manual:preMan!=null, lugar: (pre && pre.empresa) || ''},
+    {k:'pra', nombre:'Práctica profesional', corto:'Prác.', aplica:true, horas:praHoras, horasReal:Number(s.horasRealizadas)||0, nota:praNota, manual:praMan!=null, lugar:s.empresa||''},
   ];
   const aplicables = etapas.filter(e=>e.aplica && e.horas>0);
   const conNota = aplicables.filter(e=>e.nota!=null);
@@ -8515,7 +8521,11 @@ function insAbrir(id){
     }
     const ok = e.nota==null ? `<span class="ins-tag" style="background:#ECEAE6;color:var(--slate)">Sin nota aún</span>` : e.nota>=ap ? `<span class="ins-tag" style="background:var(--green-soft);color:#00803a">✓ Aprobada (≥ ${fmtNota(ap)})</span>` : `<span class="ins-tag" style="background:var(--wine-soft);color:var(--wine)">✕ Bajo ${fmtNota(ap)}</span>`;
     return `<div class="ins-card ins-stg" style="border-top-color:${col}"><div class="h"><div><div class="n">${n} · ${e.nombre}</div><div class="s">${insEsc(e.lugar||'—')}</div></div><div class="nota" style="color:${e.nota==null?'#aaa':colorNota(e.nota)}">${fmtNota(e.nota)}</div></div>
-      <div class="ins-kv"><div><span>Horas</span><b>${insH(e.horas)} h</b></div><div><span>Peso</span><b>${fp(insR1(e.peso))} %</b></div><div><span>Aporte</span><b>${e.aporte==null?'—':e.aporte.toFixed(2).replace('.',',')}</b></div></div>${ok}</div>`;
+      <div class="ins-kv"><div><span>Horas</span><b>${insH(e.horas)} h</b></div><div><span>Peso</span><b>${fp(insR1(e.peso))} %</b></div><div><span>Aporte</span><b>${e.aporte==null?'—':e.aporte.toFixed(2).replace('.',',')}</b></div></div>${ok}
+      <div style="display:flex;align-items:center;gap:8px;margin-top:10px;padding-top:10px;border-top:1px dashed #e2ddd3">
+        <label style="font-size:12px;font-weight:600;color:var(--navy);flex:1">Digitar nota${e.manual?' <span style="color:#a86a00;font-weight:500">(manual)</span>':''}<br><small style="font-weight:400;color:var(--slate)">${e.manual?'Bórrala para volver a la nota del registro':'Úsala si la nota no aparece sola'}</small></label>
+        <input class="ins-in" style="width:78px" data-ins-nota="${e.k}" data-id="${s.id}" inputmode="decimal" placeholder="1,0–7,0" value="${e.manual?fmtNota(e.nota):''}">
+      </div></div>`;
   };
   const formula = d.conNota.length ? `(${d.conNota.map(e=>fmtNota(e.nota)+'×'+insH(e.horas)).join(' + ')}) ÷ ${insH(d.H)}<br>= ${d.suma.toFixed(2).replace('.',',')} ÷ ${insH(d.H)} = ${d.exacta.toFixed(2).replace('.',',')}` : 'Aún no hay notas registradas';
   const ult = s.insercion && s.insercion.fecha ? `Último cambio: ${fmtDate(s.insercion.fecha)}${s.insercion.usuario?' · '+insEsc(s.insercion.usuario):''}` : 'Horas tomadas de los registros actuales';
@@ -8600,8 +8610,22 @@ document.addEventListener('change', async (e)=>{
   await insAplicar(id, ch);
   insRefrescar(state.insId || id);
 });
+document.addEventListener('change', async (e)=>{
+  const el = e.target; if(!el || !el.dataset || !el.dataset.insNota) return;
+  const id = el.dataset.id, k = el.dataset.insNota, raw = String(el.value||'').trim();
+  const ch = {};
+  if(raw===''){ ch[k+'NotaManual'] = null; }
+  else{
+    const n = Math.round(insNum(raw)*10)/10;
+    if(!(n>=1 && n<=7)){ toast('La nota debe estar entre 1,0 y 7,0'); insRefrescar(state.insId || id); return; }
+    ch[k+'NotaManual'] = n;
+  }
+  await insAplicar(id, ch);
+  toast(raw==='' ? 'Nota manual borrada' : 'Nota '+fmtNota(ch[k+'NotaManual'])+' registrada');
+  insRefrescar(state.insId || id);
+});
 document.addEventListener('keydown', (e)=>{
-  if(e.key==='Enter' && e.target && e.target.dataset && e.target.dataset.insCampo){ e.target.blur(); }
+  if(e.key==='Enter' && e.target && e.target.dataset && (e.target.dataset.insCampo || e.target.dataset.insNota)){ e.target.blur(); }
   else if(e.key==='Escape' && document.querySelector('#modal-root .ins-modal')){ closeModal(); }
 });
 
