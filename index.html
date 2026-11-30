@@ -1853,24 +1853,43 @@ function esPre(s){ return !!s && s.modalidad==='pre'; }
 function esAltReg(s){ return !!s && s.modalidad==='alt'; }
 function esProf(s){ return !!s && !esPre(s) && !esAltReg(s); }
 function rutKey(r){ return String(r||'').toLowerCase().replace(/[^0-9k]/g,''); }
+/* Busca el registro del mismo estudiante: por RUT; si no, por nombre (aunque esté en otro orden, p. ej. «Apellidos Nombres») */
+function nombreTokens(n){ return normalizeTxt(n).replace(/[^a-zñ\s]/g,' ').split(/\s+/).filter(Boolean); }
+function buscarMismoEstudiante(s, filtro){
+  const all = (state.data && state.data.students) || [];
+  const cands = all.filter(x=> x!==s && filtro(x));
+  const rk = rutKey(s.rut), nk = normalizeTxt(s.nombre);
+  const tk = nombreTokens(s.nombre), key = tk.slice().sort().join(' ');
+  const hallados = cands.filter(x=>{
+    if(rk && rutKey(x.rut)===rk) return true;
+    if(!nk) return false;
+    if(normalizeTxt(x.nombre)===nk) return true;
+    const xt = nombreTokens(x.nombre);
+    if(xt.slice().sort().join(' ')===key) return true;
+    /* mismo estudiante con un nombre de más o de menos (al menos 3 palabras en común) y sin RUT distinto */
+    const [c,l] = xt.length<=tk.length ? [xt,tk] : [tk,xt];
+    const rx = rutKey(x.rut);
+    return c.length>=3 && c.every(w=>l.includes(w)) && !(rk && rx && rx!==rk);
+  });
+  if(hallados.length<=1) return hallados[0] || null;
+  /* Si hay más de un registro (p. ej. uno creado vacío automáticamente), se usa el que tiene nota / más información */
+  const conNota = x=>{ try{ return insNotaRegistro(x)!=null ? 1 : 0; }catch(e){ return 0; } };
+  const pts = x=>{ try{ return puntajeRegistro(x); }catch(e){ return 0; } };
+  return hallados.slice().sort((x,y)=> (conNota(y)-conNota(x)) || (pts(y)-pts(x)))[0];
+}
 /* Busca el registro de pre-práctica del mismo estudiante (por RUT; si no hay RUT, por nombre) */
 function prePracticaDe(s){
   if(!s || !esProf(s)) return null;
-  const all = (state.data && state.data.students) || [];
-  const rk = rutKey(s.rut), nk = normalizeTxt(s.nombre);
-  return all.find(x=> esPre(x) && rk && rutKey(x.rut)===rk) || all.find(x=> esPre(x) && nk && normalizeTxt(x.nombre)===nk) || null;
+  return buscarMismoEstudiante(s, x=> esPre(x));
 }
 function practicaProfesionalDe(p){
-  const all = (state.data && state.data.students) || [];
-  const rk = rutKey(p.rut), nk = normalizeTxt(p.nombre);
-  return all.find(x=> esProf(x) && rk && rutKey(x.rut)===rk) || all.find(x=> esProf(x) && nk && normalizeTxt(x.nombre)===nk) || null;
+  if(!p) return null;
+  return buscarMismoEstudiante(p, x=> esProf(x));
 }
 /* Registro del Plan de Alternancia del mismo estudiante (por RUT; si no hay RUT, por nombre) */
 function alternanciaDe(s){
   if(!s || esAltReg(s)) return null;
-  const all = (state.data && state.data.students) || [];
-  const rk = rutKey(s.rut), nk = normalizeTxt(s.nombre);
-  return all.find(x=> esAltReg(x) && rk && rutKey(x.rut)===rk) || all.find(x=> esAltReg(x) && nk && normalizeTxt(x.nombre)===nk) || null;
+  return buscarMismoEstudiante(s, x=> esAltReg(x));
 }
 function horasPreDe(p){ return Math.min(MAX_HORAS_PRE, Math.max(0, Number(p && p.horasRealizadas)||0)); }
 /* Límite de 180 h en pre-práctica y descuento automático en la práctica profesional 2026 */
