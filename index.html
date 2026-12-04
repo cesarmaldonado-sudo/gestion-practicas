@@ -4845,7 +4845,7 @@ function renderInicioPractica(){
             return fila + (abierto ? inicioEditorHTML(s, d.key) : ''); }).join('')}
         </div>
         ${esAdministracion(s) ? `<div style="display:flex;justify-content:flex-end;margin-top:12px">
-          <button class="btn-primary gold" data-action="inicio-descargar-todo" data-id="${s.id}" title="Un solo PDF con todos los documentos de inicio">${icon('download',14)} Descargar toda la documentación inicial</button>
+          <button class="btn-primary gold" data-action="inicio-descargar-todo" data-id="${s.id}" title="Un solo PDF solo con los documentos de inicio aprobados (los observados no se incluyen)">${icon('download',14)} Descargar documentación inicial aprobada</button>
         </div>` : ''}
         <div class="form-section" style="margin-top:18px"><div class="st"><div class="bar"></div><h4>Otros datos</h4></div>
           <div class="hint" style="margin-bottom:8px">El Plan de práctica de la especialidad está en la lista de arriba; su evaluación se completa en la sección <strong>Plan de práctica</strong>.</div>
@@ -7238,8 +7238,10 @@ function esAdministracion(s){ return /^administraci[oó]n/i.test(String((s&&s.ca
 async function downloadDocInicial(sid){
   const s = getStudent(sid); if(!s) return; const cfg = config();
   const docs = docsDeFases([FASE_INICIO]).filter(d=>!DOCS_FUERA_DE_INICIO.includes(d.key))
-    .filter(d=> !(s.documentos && s.documentos[d.key] && s.documentos[d.key].noRequiere));
-  if(!docs.length){ toast('No hay documentos de inicio para descargar'); return; }
+    .filter(d=> !(s.documentos && s.documentos[d.key] && s.documentos[d.key].noRequiere))
+    /* Solo documentos APROBADOS: los observados o pendientes no se incluyen */
+    .filter(d=> s.documentos && s.documentos[d.key] && s.documentos[d.key].status==='completo');
+  if(!docs.length){ toast('No hay documentos de inicio aprobados para descargar'); return; }
   toast('Generando documentación inicial…');
   const jsPDF = collectPDFmakerLib(); const pdf = new jsPDF({unit:'mm',format:PAGE_FORMAT});
   /* La ficha de supervisión se repite una vez por cada visita registrada */
@@ -7259,7 +7261,7 @@ async function downloadDocInicial(sid){
   });
   addFooterAll(pdf);
   savePDF(pdf, 'Documentacion_inicial_'+safeFileName(s.nombre)+'.pdf');
-  toast('Documentación inicial descargada');
+  toast('Documentación inicial aprobada descargada ('+docs.length+' documento'+(docs.length===1?'':'s')+')');
 }
 
 function fileToBase64(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); }); }
